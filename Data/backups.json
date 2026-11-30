@@ -1,0 +1,23 @@
+[
+    {
+        "backup_id": "f5e0b5a64c",
+        "game_name": "TestGame",
+        "original_directory": "D:\\Projects\\Savevault\\test_saves",
+        "backup_location": "D:\\Projects\\Savevault\\backups\\TestGame\\2026-12-01_00-29-51_f5e0b5a64c",
+        "timestamp": "2026-12-01_00-29-51"
+    },
+    {
+        "backup_id": "94662e7c2b",
+        "game_name": "TestGame_Before_Restore",
+        "original_directory": "D:\\Projects\\Savevault\\test_saves",
+        "backup_location": "D:\\Projects\\Savevault\\backups\\TestGame_Before_Restore\\2026-12-01_00-40-27_94662e7c2b",
+        "timestamp": "2026-12-01_00-40-27"
+    },
+    {
+        "backup_id": "4b5aad2569",
+        "game_name": "TestGame_Before_Restore",
+        "original_directory": "D:\\Projects\\Savevault\\test_saves",
+        "backup_location": "D:\\Projects\\Savevault\\backups\\TestGame_Before_Restore\\2026-12-01_00-42-29_4b5aad2569",
+        "timestamp": "2026-12-01_00-42-29"
+    }
+]
