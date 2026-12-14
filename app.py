@@ -445,19 +445,39 @@ div[data-testid="stButton"] button:hover {
 
 .st-key-sv_intro_controls {
     position: fixed !important;
-    inset: 0 !important;
+    top: 0 !important;
+    left: 0 !important;
+    right: 0 !important;
+    width: 100vw !important;
+    height: 100vh !important;
     z-index: 1000001 !important;
     display: flex !important;
-    align-items: flex-end !important;
-    justify-content: center !important;
-    padding-bottom: 18vh !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: flex-end !important;
+    box-sizing: border-box !important;
+    padding: 0 0 18vh 0 !important;
+    margin: 0 !important;
     pointer-events: none !important;
+}
+
+.st-key-sv_intro_controls > div,
+.st-key-sv_intro_controls div[data-testid="stVerticalBlock"] {
+    width: 100% !important;
+    align-items: center !important;
 }
 
 .st-key-sv_intro_controls div[data-testid="stButton"] {
     width: 260px !important;
     max-width: 85vw !important;
+    margin: 0 auto !important;
     pointer-events: auto !important;
+}
+
+.st-key-sv_intro_controls div[data-testid="stButton"] > button {
+    display: block !important;
+    width: 100% !important;
+    margin: 0 auto !important;
 }
 
 .st-key-sv_intro_controls button {
