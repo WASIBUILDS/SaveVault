@@ -3,6 +3,12 @@ import streamlit as st
 import streamlit.components.v1 as components
 import textwrap
 import time
+from pathlib import Path
+
+from Core.backup import create_backup as create_real_backup
+from Core.restore import restore_backup
+from Core.manager import format_backup_size
+from Core.metadata import get_all_backups as load_backup_records
 
 st.set_page_config(
     page_title="SV // OBSIDIAN VAULT",
@@ -364,14 +370,11 @@ div[data-testid="stButton"] button:hover {
     position: fixed;
     inset: 0;
     z-index: 999999;
-
     width: 100vw;
     height: 100vh;
-
     display: flex;
     align-items: center;
     justify-content: center;
-
     overflow: hidden;
     background:
         radial-gradient(ellipse at center,rgba(209,138,67,.12),transparent 43%),
@@ -382,16 +385,13 @@ div[data-testid="stButton"] button:hover {
     position: relative;
     inset: auto;
     transform: none;
-
     width: min(90vw,600px);
     margin: 0 auto;
     padding: 0;
-
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-
     text-align: center;
 }
 
@@ -400,17 +400,14 @@ div[data-testid="stButton"] button:hover {
     width: 100%;
     margin: 0;
     padding: 0;
-
     font-family: 'Barlow Condensed',sans-serif;
     font-size: 100px;
     font-weight: 800;
     letter-spacing: 18px;
     line-height: 1;
-
     color: var(--amber);
     text-align: center;
     text-shadow: 0 0 35px rgba(209,138,67,.35);
-
     animation: logo-reveal 1s ease .2s both;
 }
 
@@ -502,6 +499,9 @@ div[data-testid="stButton"] button:hover {
 """, unsafe_allow_html=True)
 
 
+# ================= CORE MODULE CONNECTIONS =================
+
+
 # ================= INTRO SCREEN =================
 
 if not st.session_state.sv_entered:
@@ -569,8 +569,6 @@ if st.session_state.sv_show_opening:
         perspective: 1400px;
     }
 
-    /* STAGE 1: CIRCLE */
-
     .circle {
         position: absolute;
         width: 20px;
@@ -590,8 +588,6 @@ if st.session_state.sv_show_opening:
         30% { opacity:1; }
         100% { width:310px; height:310px; opacity:1; }
     }
-
-    /* STAGE 2: OUTER FRAME */
 
     .frame {
         position: absolute;
@@ -615,8 +611,6 @@ if st.session_state.sv_show_opening:
     @keyframes frame-build {
         to { opacity:1; transform:scale(1); }
     }
-
-    /* STAGE 3: DOOR */
 
     .door {
         position: absolute;
@@ -642,8 +636,6 @@ if st.session_state.sv_show_opening:
         from { opacity:0; transform:scale(.75); }
         to { opacity:1; transform:scale(1); }
     }
-
-    /* MECHANICAL RINGS */
 
     .ring {
         position: absolute;
@@ -678,8 +670,6 @@ if st.session_state.sv_show_opening:
 
     @keyframes spin { to { transform:rotate(360deg); } }
 
-    /* SPOKES */
-
     .spoke {
         position: absolute;
         width: 9px;
@@ -703,8 +693,6 @@ if st.session_state.sv_show_opening:
         from { opacity:0; scale:.2; }
         to { opacity:1; scale:1; }
     }
-
-    /* LOCKING HUB */
 
     .hub {
         position: absolute;
@@ -741,8 +729,6 @@ if st.session_state.sv_show_opening:
         }
     }
 
-    /* BOLTS */
-
     .bolt {
         position: absolute;
         width: 13px;
@@ -760,8 +746,6 @@ if st.session_state.sv_show_opening:
     .b4 { right:18px; top:calc(50% - 6px); }
 
     @keyframes bolt-in { to { opacity:1; } }
-
-    /* STAGE 4: DOOR OPENS */
 
     @keyframes door-open {
         0% {
@@ -809,7 +793,6 @@ if st.session_state.sv_show_opening:
 
     components.html(vault_animation, height=650, scrolling=False)
 
-    # Let the animation finish before revealing the dashboard.
     time.sleep(4.8)
 
     st.session_state.sv_show_opening = False
@@ -976,26 +959,122 @@ elif page == pages[2]:
         unsafe_allow_html=True
     )
     st.markdown(
-        '<div class="description">Create and manage protected copies of your game saves.</div>',
+        '<div class="description">Create real copies of folders on a destination drive you choose.</div>',
         unsafe_allow_html=True
     )
 
     st.markdown("""
     <div class="panel">
         <div class="panel-label">NEW OPERATION</div>
-        <div class="panel-value">Create Backup</div>
+        <div class="panel-value">Create Real Backup</div>
         <p style="color:#8b9291;font-size:12px;">
-            Select a registered game and preserve its current save files.
+            Select a source folder and a live destination folder.
+            Files are placed directly in the destination while timestamped snapshots are retained for recovery.
         </p>
     </div>
     """, unsafe_allow_html=True)
+
+    with st.form("sv_create_backup_form", clear_on_submit=False):
+        game_name = st.text_input(
+            "BACKUP NAME / GAME TITLE",
+            value="PlayerTest",
+            help="Example: PlayerTest or EldenRing"
+        )
+
+        source_directory = st.text_input(
+            "SOURCE FOLDER",
+            value=r"C:\SV_Test",
+            help=r"Example: C:\SV_Test"
+        )
+
+        destination_directory = st.text_input(
+            "LIVE BACKUP DESTINATION FOLDER",
+            value=r"D:\GameSaves",
+            help=r"Example: D:\GameSaves. Files are placed directly inside this folder."
+        )
+
+        st.caption(
+            "Files are placed directly in the destination. Timestamped snapshots "
+            "are stored privately by SaveVault for restore history."
+        )
+
+        confirm_replace = st.checkbox(
+            "I understand that existing destination contents will be replaced.",
+            value=False
+        )
+
+        create_clicked = st.form_submit_button(
+            "CREATE BACKUP",
+            use_container_width=True
+        )
+
+    if create_clicked:
+        if not confirm_replace:
+            st.error("Confirm destination replacement before creating this backup.")
+        else:
+            try:
+                new_record = create_real_backup(
+                    game_name,
+                    source_directory,
+                    destination_directory
+                )
+                st.success("Backup created. Destination now contains the source files directly.")
+                st.code(new_record["backup_location"], language="text")
+                st.info(
+                    "A timestamped snapshot was also saved inside SaveVault, "
+                    "so older restore points remain available."
+                )
+                st.rerun()
+            except Exception as error:
+                st.error(f"Backup failed: {error}")
 
     st.markdown(
         '<div class="section">Backup Records</div>',
         unsafe_allow_html=True
     )
+    st.markdown(
+        '<div class="section-note">ACTUAL BACKUP LOCATIONS AND FILES</div>',
+        unsafe_allow_html=True
+    )
 
-    st.info("Backup records will appear here after backend integration.")
+    records = load_backup_records()
+
+    if not records:
+        st.markdown("""
+        <div class="empty">
+            <h3>NO BACKUPS CREATED</h3>
+            <p>Create your first real backup using the form above.</p>
+        </div>
+        """, unsafe_allow_html=True)
+    else:
+        for record in reversed(records):
+            backup_location = record.get("backup_location", "")
+            snapshot_location = record.get("snapshot_location", "")
+            exists = Path(snapshot_location or backup_location).is_dir() if (snapshot_location or backup_location) else False
+            status_text = "SNAPSHOT AVAILABLE" if exists else "BACKUP FILES MISSING"
+            status_color = "#8fc49a" if exists else "#d18a43"
+            size_text = format_backup_size(snapshot_location or backup_location) if exists else "Unavailable"
+
+            st.markdown(f"""
+            <div class="panel" style="margin-bottom:12px;">
+                <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                    <div>
+                        <div class="panel-label">BACKUP / {record.get("backup_id", "UNKNOWN")}</div>
+                        <div class="panel-value">{record.get("game_name", "Unnamed Backup")}</div>
+                    </div>
+                    <div style="color:{status_color};font-size:10px;letter-spacing:2px;padding-top:12px;">
+                        {status_text}
+                    </div>
+                </div>
+                <div style="color:#8b9291;font-size:11px;line-height:1.8;margin-top:12px;">
+                    <b>CREATED:</b> {record.get("timestamp", "Unknown")}<br>
+                    <b>SIZE:</b> {size_text}<br>
+                    <b>SOURCE:</b> {record.get("original_directory", "Unknown")}<br>
+                    <b>LIVE DESTINATION:</b> {backup_location}<br>
+                    <b>RESTORE SNAPSHOT:</b> {snapshot_location or "Legacy record"}
+                </div>
+            </div>
+            """, unsafe_allow_html=True)
 
 
 # ================= RESTORE POINTS =================
@@ -1011,26 +1090,78 @@ elif page == pages[3]:
         unsafe_allow_html=True
     )
     st.markdown(
-        '<div class="description">Select a previous save state and recover your progress.</div>',
+        '<div class="description">Your saved backup copies will be listed here.</div>',
         unsafe_allow_html=True
     )
 
-    st.markdown("""
-    <div class="panel">
-        <div class="panel-label">RECOVERY PROTOCOL</div>
-        <div class="panel-value">Restore Previous State</div>
-        <p style="color:#8b9291;font-size:12px;">
-            Your current save is protected before the selected backup is restored.
-        </p>
-    </div>
-    """, unsafe_allow_html=True)
+    records = load_backup_records()
 
-    st.markdown(
-        '<div class="section">Available Restore Points</div>',
-        unsafe_allow_html=True
-    )
+    if not records:
+        st.info("No backup records exist yet. Create a backup first.")
+    else:
+        available = [
+            record for record in records
+            if Path(record.get("snapshot_location") or record.get("backup_location", "")).is_dir()
+        ]
+        if not available:
+            st.warning("No usable snapshots found. Older records may use the previous backup layout.")
+        else:
+            labels = {
+                f'{r.get("game_name", "Backup")} | {r.get("timestamp", "Unknown")} | ID {r.get("backup_id", "?")}': r
+                for r in reversed(available)
+            }
+            selected_label = st.selectbox("SELECT RESTORE POINT", list(labels.keys()))
+            selected_record = labels[selected_label]
+            default_destination = selected_record.get(
+                "live_destination", selected_record.get("original_directory", "")
+            )
 
-    st.info("Restore points will appear here after backend integration.")
+            with st.form("sv_restore_form"):
+                restore_destination = st.text_input(
+                    "RESTORE INTO THIS FOLDER",
+                    value=default_destination,
+                    help="This folder's contents will be replaced by the selected snapshot."
+                )
+                confirm_restore = st.checkbox(
+                    "I understand that existing destination contents will be replaced.",
+                    value=False
+                )
+                restore_clicked = st.form_submit_button(
+                    "RESTORE SELECTED BACKUP",
+                    use_container_width=True
+                )
+
+            if restore_clicked:
+                if not confirm_restore:
+                    st.error("Confirm destination replacement before restoring.")
+                else:
+                    try:
+                        result = restore_backup(
+                            selected_record["backup_id"],
+                            restore_destination
+                        )
+                        st.success("Restore completed. The destination now contains the selected backup files.")
+                        st.code(result["restored_to"], language="text")
+                        if result["safety_snapshot"]:
+                            st.caption("The destination's previous contents were preserved in a safety snapshot.")
+                            st.code(result["safety_snapshot"], language="text")
+                    except Exception as error:
+                        st.error(f"Restore failed: {error}")
+
+            st.markdown('<div class="section">Available Restore Points</div>', unsafe_allow_html=True)
+            for record in reversed(available):
+                snapshot_path = record.get("snapshot_location") or record.get("backup_location", "")
+                st.markdown(f"""
+                <div class="panel" style="margin-bottom:12px;">
+                    <div class="panel-label">BACKUP / {record.get("backup_id", "UNKNOWN")}</div>
+                    <div class="panel-value">{record.get("game_name", "Unnamed Backup")}</div>
+                    <div style="color:#8b9291;font-size:11px;line-height:1.8;margin-top:10px;">
+                        <b>CREATED:</b> {record.get("timestamp", "Unknown")}<br>
+                        <b>RESTORE TARGET:</b> {record.get("live_destination", record.get("original_directory", "Unknown"))}<br>
+                        <b>SNAPSHOT:</b> {snapshot_path}
+                    </div>
+                </div>
+                """, unsafe_allow_html=True)
 
 
 # ================= CLOUD STORAGE =================

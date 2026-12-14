@@ -8,17 +8,22 @@ METADATA_FILE = PROJECT_ROOT / "Data" / "backups.json"
 
 
 def load_backups():
-    """Load all saved backup records."""
+    """Load all backup records from metadata."""
 
     if not METADATA_FILE.exists():
         return []
 
     with open(METADATA_FILE, "r", encoding="utf-8") as file:
-        return json.load(file)
+        backups = json.load(file)
+
+    if not isinstance(backups, list):
+        raise ValueError("Backup metadata must contain a JSON list.")
+
+    return backups
 
 
 def save_backups(backups):
-    """Save backup records safely."""
+    """Save backup records safely using a temporary file."""
 
     METADATA_FILE.parent.mkdir(parents=True, exist_ok=True)
 
@@ -31,11 +36,14 @@ def save_backups(backups):
 
 
 def add_backup(record):
-    """Register a newly created backup."""
+    """Register a new backup record."""
 
     backups = load_backups()
 
-    if any(item["backup_id"] == record["backup_id"] for item in backups):
+    if any(
+        item.get("backup_id") == record.get("backup_id")
+        for item in backups
+    ):
         raise ValueError("This backup is already registered.")
 
     backups.append(record)
@@ -45,17 +53,16 @@ def add_backup(record):
 
 
 def get_all_backups():
-    """Return all registered backups."""
-
+    """Return every registered backup."""
     return load_backups()
 
 
 def get_game_backups(game_name):
-    """Return backups belonging to a specific game."""
+    """Return backups belonging to one game."""
 
     backups = load_backups()
 
     return [
         backup for backup in backups
-        if backup["game_name"].lower() == game_name.lower()
+        if backup.get("game_name", "").lower() == game_name.lower()
     ]
