@@ -3,12 +3,14 @@ import streamlit as st
 import streamlit.components.v1 as components
 import textwrap
 import time
+import html
 from pathlib import Path
 
 from Core.backup import create_backup as create_real_backup
 from Core.restore import restore_backup
 from Core.manager import format_backup_size
 from Core.metadata import get_all_backups as load_backup_records
+
 
 st.set_page_config(
     page_title="SV // OBSIDIAN VAULT",
@@ -17,6 +19,7 @@ st.set_page_config(
     initial_sidebar_state="collapsed"
 )
 
+
 # ================= SESSION STATE =================
 
 if "sv_entered" not in st.session_state:
@@ -24,6 +27,12 @@ if "sv_entered" not in st.session_state:
 
 if "sv_show_opening" not in st.session_state:
     st.session_state.sv_show_opening = False
+
+if "sv_page_navigation" not in st.session_state:
+    st.session_state.sv_page_navigation = "01  /  THE VAULT"
+
+if "sv_requested_page" not in st.session_state:
+    st.session_state.sv_requested_page = None
 
 
 # ================= DESIGN =================
@@ -317,6 +326,8 @@ footer { visibility: hidden; }
     border-bottom: 1px solid var(--line);
     color: var(--text);
     font-size: 12px;
+    gap: 15px;
+    flex-wrap: wrap;
 }
 
 .archive-row span { color: var(--muted); }
@@ -364,7 +375,7 @@ div[data-testid="stButton"] button:hover {
     border-color: var(--line);
 }
 
-/* INTRO: CENTERED LOGO AND TEXT */
+/* INTRO */
 
 .sv-intro-screen {
     position: fixed;
@@ -438,7 +449,7 @@ div[data-testid="stButton"] button:hover {
 
 @keyframes fade-in { to { opacity: 1; } }
 
-/* FULL-SCREEN BUTTON LAYER */
+/* INTRO BUTTON */
 
 .st-key-sv_intro_controls {
     position: fixed !important;
@@ -497,9 +508,6 @@ div[data-testid="stButton"] button:hover {
 }
 </style>
 """, unsafe_allow_html=True)
-
-
-# ================= CORE MODULE CONNECTIONS =================
 
 
 # ================= INTRO SCREEN =================
@@ -827,11 +835,29 @@ pages = [
     "05  /  CLOUD STORAGE"
 ]
 
+
+def navigate_to_page(target_page):
+    # Store the request separately.
+    # Never directly modify the radio widget's key here.
+    st.session_state["sv_requested_page"] = target_page
+
+
+# Apply pending navigation BEFORE the radio widget is created.
+if st.session_state["sv_requested_page"] is not None:
+
+    st.session_state["sv_page_navigation"] = (
+        st.session_state["sv_requested_page"]
+    )
+
+    st.session_state["sv_requested_page"] = None
+
+
 page = st.radio(
     "SYSTEM NAVIGATION",
     pages,
     horizontal=True,
-    label_visibility="collapsed"
+    label_visibility="collapsed",
+    key="sv_page_navigation"
 )
 
 st.markdown("---")
@@ -840,6 +866,16 @@ st.markdown("---")
 # ================= THE VAULT =================
 
 if page == pages[0]:
+
+    records = load_backup_records()
+
+    registered_games = len({
+        str(record.get("game_name", "")).strip().lower()
+        for record in records
+        if str(record.get("game_name", "")).strip()
+    })
+
+    backup_count = len(records)
 
     st.markdown(
         '<div class="kicker">SYSTEM OVERVIEW / 001</div>',
@@ -879,20 +915,23 @@ if page == pages[0]:
     </div>
     """, unsafe_allow_html=True)
 
+    # VAULT STATUS
+
     st.markdown(
         '<div class="section">Vault Status</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
-        '<div class="section-note">LOCAL ARCHIVE INFORMATION</div>',
+        '<div class="section-note">LIVE LOCAL ARCHIVE INFORMATION</div>',
         unsafe_allow_html=True
     )
 
-    a, b, c = st.columns([1, 1, 1])
+    a, b, c = st.columns(3)
 
     for col, label, value in [
-        (a, "REGISTERED GAMES", "Pending"),
-        (b, "BACKUP RECORDS", "Pending"),
+        (a, "REGISTERED GAMES", registered_games),
+        (b, "BACKUP RECORDS", backup_count),
         (c, "CLOUD CONNECTION", "Offline")
     ]:
         with col:
@@ -903,17 +942,100 @@ if page == pages[0]:
             </div>
             """, unsafe_allow_html=True)
 
+    # QUICK ACCESS
+
+    st.markdown(
+        '<div class="section">Quick Access</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="section-note">DIRECT ACCESS TO VAULT OPERATIONS</div>',
+        unsafe_allow_html=True
+    )
+
+    q1, q2, q3, q4 = st.columns(4)
+
+    with q1:
+        if st.button("GAME COLLECTION", use_container_width=True):
+            navigate_to_page(pages[1])
+            st.rerun()
+
+    with q2:
+        if st.button("CREATE BACKUP", use_container_width=True):
+            navigate_to_page(pages[2])
+            st.rerun()
+
+    with q3:
+        if st.button("RESTORE POINTS", use_container_width=True):
+            navigate_to_page(pages[3])
+            st.rerun()
+
+    with q4:
+        if st.button("CLOUD STORAGE", use_container_width=True):
+            navigate_to_page(pages[4])
+            st.rerun()
+
+    # LATEST OPERATIONS
+
     st.markdown(
         '<div class="section">Latest Operations</div>',
         unsafe_allow_html=True
     )
 
-    st.markdown("""
-    <div class="archive-row">
-        <strong>NO RECENT OPERATIONS</strong>
-        <span>Waiting for first backup</span>
-    </div>
-    """, unsafe_allow_html=True)
+    st.markdown(
+        '<div class="section-note">RECENT BACKUP ACTIVITY</div>',
+        unsafe_allow_html=True
+    )
+
+    if not records:
+
+        st.markdown("""
+        <div class="archive-row">
+            <strong>NO RECENT OPERATIONS</strong>
+            <span>Waiting for first backup</span>
+        </div>
+        """, unsafe_allow_html=True)
+
+    else:
+
+        for record in reversed(records[-5:]):
+
+            game_name = html.escape(
+                str(record.get("game_name", "Unnamed Backup"))
+            )
+
+            backup_id = html.escape(
+                str(record.get("backup_id", "UNKNOWN"))
+            )
+
+            timestamp = html.escape(
+                str(record.get("timestamp", "Unknown"))
+            )
+
+            snapshot_location = record.get("snapshot_location", "")
+            backup_location = record.get("backup_location", "")
+
+            location = snapshot_location or backup_location
+
+            exists = (
+                Path(location).is_dir()
+                if location
+                else False
+            )
+
+            operation_status = (
+                "SNAPSHOT AVAILABLE"
+                if exists
+                else "FILES UNAVAILABLE"
+            )
+
+            st.markdown(f"""
+            <div class="archive-row">
+                <strong>{game_name}</strong>
+                <span>{timestamp} / {backup_id} / {operation_status}</span>
+            </div>
+            """, unsafe_allow_html=True)
 
 
 # ================= GAME COLLECTION =================
@@ -924,10 +1046,12 @@ elif page == pages[1]:
         '<div class="kicker">CATALOGUE / 002</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="heading">Game Collection</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="description">Every title in your archive, organized in one place.</div>',
         unsafe_allow_html=True
@@ -954,10 +1078,12 @@ elif page == pages[2]:
         '<div class="kicker">LOCAL OPERATIONS / 003</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="heading">Backup Registry</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="description">Create real copies of folders on a destination drive you choose.</div>',
         unsafe_allow_html=True
@@ -975,6 +1101,7 @@ elif page == pages[2]:
     """, unsafe_allow_html=True)
 
     with st.form("sv_create_backup_form", clear_on_submit=False):
+
         game_name = st.text_input(
             "BACKUP NAME / GAME TITLE",
             value="PlayerTest",
@@ -1009,29 +1136,48 @@ elif page == pages[2]:
         )
 
     if create_clicked:
+
         if not confirm_replace:
-            st.error("Confirm destination replacement before creating this backup.")
+
+            st.error(
+                "Confirm destination replacement before creating this backup."
+            )
+
         else:
+
             try:
+
                 new_record = create_real_backup(
                     game_name,
                     source_directory,
                     destination_directory
                 )
-                st.success("Backup created. Destination now contains the source files directly.")
-                st.code(new_record["backup_location"], language="text")
+
+                st.success(
+                    "Backup created. Destination now contains the source files directly."
+                )
+
+                st.code(
+                    new_record["backup_location"],
+                    language="text"
+                )
+
                 st.info(
                     "A timestamped snapshot was also saved inside SaveVault, "
                     "so older restore points remain available."
                 )
+
                 st.rerun()
+
             except Exception as error:
+
                 st.error(f"Backup failed: {error}")
 
     st.markdown(
         '<div class="section">Backup Records</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="section-note">ACTUAL BACKUP LOCATIONS AND FILES</div>',
         unsafe_allow_html=True
@@ -1040,38 +1186,86 @@ elif page == pages[2]:
     records = load_backup_records()
 
     if not records:
+
         st.markdown("""
         <div class="empty">
             <h3>NO BACKUPS CREATED</h3>
             <p>Create your first real backup using the form above.</p>
         </div>
         """, unsafe_allow_html=True)
+
     else:
+
         for record in reversed(records):
+
             backup_location = record.get("backup_location", "")
             snapshot_location = record.get("snapshot_location", "")
-            exists = Path(snapshot_location or backup_location).is_dir() if (snapshot_location or backup_location) else False
-            status_text = "SNAPSHOT AVAILABLE" if exists else "BACKUP FILES MISSING"
-            status_color = "#8fc49a" if exists else "#d18a43"
-            size_text = format_backup_size(snapshot_location or backup_location) if exists else "Unavailable"
+
+            exists = (
+                Path(snapshot_location or backup_location).is_dir()
+                if (snapshot_location or backup_location)
+                else False
+            )
+
+            status_text = (
+                "SNAPSHOT AVAILABLE"
+                if exists
+                else "BACKUP FILES MISSING"
+            )
+
+            status_color = (
+                "#8fc49a"
+                if exists
+                else "#d18a43"
+            )
+
+            size_text = (
+                format_backup_size(snapshot_location or backup_location)
+                if exists
+                else "Unavailable"
+            )
+
+            game_name = html.escape(
+                str(record.get("game_name", "Unnamed Backup"))
+            )
+
+            backup_id = html.escape(
+                str(record.get("backup_id", "UNKNOWN"))
+            )
+
+            timestamp = html.escape(
+                str(record.get("timestamp", "Unknown"))
+            )
+
+            original_directory = html.escape(
+                str(record.get("original_directory", "Unknown"))
+            )
+
+            backup_location_safe = html.escape(
+                str(backup_location)
+            )
+
+            snapshot_location_safe = html.escape(
+                str(snapshot_location or "Legacy record")
+            )
 
             st.markdown(f"""
             <div class="panel" style="margin-bottom:12px;">
                 <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;">
                     <div>
-                        <div class="panel-label">BACKUP / {record.get("backup_id", "UNKNOWN")}</div>
-                        <div class="panel-value">{record.get("game_name", "Unnamed Backup")}</div>
+                        <div class="panel-label">BACKUP / {backup_id}</div>
+                        <div class="panel-value">{game_name}</div>
                     </div>
                     <div style="color:{status_color};font-size:10px;letter-spacing:2px;padding-top:12px;">
                         {status_text}
                     </div>
                 </div>
                 <div style="color:#8b9291;font-size:11px;line-height:1.8;margin-top:12px;">
-                    <b>CREATED:</b> {record.get("timestamp", "Unknown")}<br>
-                    <b>SIZE:</b> {size_text}<br>
-                    <b>SOURCE:</b> {record.get("original_directory", "Unknown")}<br>
-                    <b>LIVE DESTINATION:</b> {backup_location}<br>
-                    <b>RESTORE SNAPSHOT:</b> {snapshot_location or "Legacy record"}
+                    <b>CREATED:</b> {timestamp}<br>
+                    <b>SIZE:</b> {html.escape(str(size_text))}<br>
+                    <b>SOURCE:</b> {original_directory}<br>
+                    <b>LIVE DESTINATION:</b> {backup_location_safe}<br>
+                    <b>RESTORE SNAPSHOT:</b> {snapshot_location_safe}
                 </div>
             </div>
             """, unsafe_allow_html=True)
@@ -1085,10 +1279,12 @@ elif page == pages[3]:
         '<div class="kicker">RECOVERY OPERATIONS / 004</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="heading">Restore Points</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="description">Your saved backup copies will be listed here.</div>',
         unsafe_allow_html=True
@@ -1097,68 +1293,150 @@ elif page == pages[3]:
     records = load_backup_records()
 
     if not records:
-        st.info("No backup records exist yet. Create a backup first.")
+
+        st.info(
+            "No backup records exist yet. Create a backup first."
+        )
+
     else:
+
         available = [
             record for record in records
-            if Path(record.get("snapshot_location") or record.get("backup_location", "")).is_dir()
+            if Path(
+                record.get("snapshot_location")
+                or record.get("backup_location", "")
+            ).is_dir()
         ]
+
         if not available:
-            st.warning("No usable snapshots found. Older records may use the previous backup layout.")
+
+            st.warning(
+                "No usable snapshots found. Older records may use the previous backup layout."
+            )
+
         else:
+
             labels = {
                 f'{r.get("game_name", "Backup")} | {r.get("timestamp", "Unknown")} | ID {r.get("backup_id", "?")}': r
                 for r in reversed(available)
             }
-            selected_label = st.selectbox("SELECT RESTORE POINT", list(labels.keys()))
+
+            selected_label = st.selectbox(
+                "SELECT RESTORE POINT",
+                list(labels.keys())
+            )
+
             selected_record = labels[selected_label]
+
             default_destination = selected_record.get(
-                "live_destination", selected_record.get("original_directory", "")
+                "live_destination",
+                selected_record.get("original_directory", "")
             )
 
             with st.form("sv_restore_form"):
+
                 restore_destination = st.text_input(
                     "RESTORE INTO THIS FOLDER",
                     value=default_destination,
                     help="This folder's contents will be replaced by the selected snapshot."
                 )
+
                 confirm_restore = st.checkbox(
                     "I understand that existing destination contents will be replaced.",
                     value=False
                 )
+
                 restore_clicked = st.form_submit_button(
                     "RESTORE SELECTED BACKUP",
                     use_container_width=True
                 )
 
             if restore_clicked:
+
                 if not confirm_restore:
-                    st.error("Confirm destination replacement before restoring.")
+
+                    st.error(
+                        "Confirm destination replacement before restoring."
+                    )
+
                 else:
+
                     try:
+
                         result = restore_backup(
                             selected_record["backup_id"],
                             restore_destination
                         )
-                        st.success("Restore completed. The destination now contains the selected backup files.")
-                        st.code(result["restored_to"], language="text")
+
+                        st.success(
+                            "Restore completed. The destination now contains the selected backup files."
+                        )
+
+                        st.code(
+                            result["restored_to"],
+                            language="text"
+                        )
+
                         if result["safety_snapshot"]:
-                            st.caption("The destination's previous contents were preserved in a safety snapshot.")
-                            st.code(result["safety_snapshot"], language="text")
+
+                            st.caption(
+                                "The destination's previous contents were preserved in a safety snapshot."
+                            )
+
+                            st.code(
+                                result["safety_snapshot"],
+                                language="text"
+                            )
+
                     except Exception as error:
+
                         st.error(f"Restore failed: {error}")
 
-            st.markdown('<div class="section">Available Restore Points</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="section">Available Restore Points</div>',
+                unsafe_allow_html=True
+            )
+
             for record in reversed(available):
-                snapshot_path = record.get("snapshot_location") or record.get("backup_location", "")
+
+                snapshot_path = (
+                    record.get("snapshot_location")
+                    or record.get("backup_location", "")
+                )
+
+                game_name = html.escape(
+                    str(record.get("game_name", "Unnamed Backup"))
+                )
+
+                backup_id = html.escape(
+                    str(record.get("backup_id", "UNKNOWN"))
+                )
+
+                timestamp = html.escape(
+                    str(record.get("timestamp", "Unknown"))
+                )
+
+                restore_target = html.escape(
+                    str(
+                        record.get(
+                            "live_destination",
+                            record.get("original_directory", "Unknown")
+                        )
+                    )
+                )
+
+                snapshot_path_safe = html.escape(
+                    str(snapshot_path)
+                )
+
                 st.markdown(f"""
                 <div class="panel" style="margin-bottom:12px;">
-                    <div class="panel-label">BACKUP / {record.get("backup_id", "UNKNOWN")}</div>
-                    <div class="panel-value">{record.get("game_name", "Unnamed Backup")}</div>
+                    <div class="panel-label">BACKUP / {backup_id}</div>
+                    <div class="panel-value">{game_name}</div>
                     <div style="color:#8b9291;font-size:11px;line-height:1.8;margin-top:10px;">
-                        <b>CREATED:</b> {record.get("timestamp", "Unknown")}<br>
-                        <b>RESTORE TARGET:</b> {record.get("live_destination", record.get("original_directory", "Unknown"))}<br>
-                        <b>SNAPSHOT:</b> {snapshot_path}
+                        <b>CREATED:</b> {timestamp}<br>
+                        <b>RESTORE TARGET:</b> {restore_target}<br>
+                        <b>SNAPSHOT:</b> {snapshot_path_safe}
                     </div>
                 </div>
                 """, unsafe_allow_html=True)
@@ -1172,10 +1450,12 @@ elif page == pages[4]:
         '<div class="kicker">REMOTE ARCHIVE / 005</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="heading">Cloud Storage</div>',
         unsafe_allow_html=True
     )
+
     st.markdown(
         '<div class="description">An additional home for your game progress.</div>',
         unsafe_allow_html=True
@@ -1191,12 +1471,15 @@ elif page == pages[4]:
     </div>
     """, unsafe_allow_html=True)
 
-    st.warning("Cloud connection is not configured.")
+    st.warning(
+        "Cloud connection is not configured."
+    )
 
 
 # ================= FOOTER =================
 
 st.markdown("---")
+
 st.markdown(
     '<p style="color:#69716f;text-align:center;font-size:10px;'
     'letter-spacing:3px;">SAVEVAULT / OBSIDIAN SAVE ARCHIVE</p>',
